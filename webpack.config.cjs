@@ -131,6 +131,10 @@ return {
       shared: {
         react: { singleton: true, requiredVersion: false, import: false },
         'react-dom': { singleton: true, requiredVersion: false, import: false },
+        // A peer dependency of @netsapiens/flow-sdk, and one the host shares,
+        // so the SDK's logger is the host's — same reasoning as React above.
+        // The SDK itself must NOT be shared: the verifier rejects it.
+        loglevel: { singleton: true, requiredVersion: false, import: false },
       },
     }),
     // Emits `__webpack_require__.sriHashes = {<id>: "sha384-…"}` into

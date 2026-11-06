@@ -8,6 +8,8 @@ import { hostProps, parkHostProps } from './host';
 import { CallLogPlayButton, CallLogVconButton } from './CallLogActions';
 import { UserConsentButton } from './UserConsentActions';
 import { installProbe } from './probe';
+import { useRemoteApp } from '@netsapiens/flow-sdk';
+import type { FlowContext } from '@netsapiens/flow-sdk';
 
 // The exported ./App is a REGISTRAR, not the page.
 //
@@ -448,23 +450,28 @@ export const Console: React.FC = () => {
 
 const App: React.FC<Partial<HorizonProps>> = (props) => {
   parkHostProps(props);
-  const eventBus = props.eventBus;
+  // Flow stopped handing apps its event bus on 2026-10-31: an app built
+  // without @netsapiens/flow-sdk >= 0.3.6 loads but registers nothing. The SDK
+  // is now the only way in; its registerRoute / registerDynamicExtension are
+  // the old route:register / dynamic-extension:register events, with appId
+  // stamped by the SDK (derived from the webpack_module, 'siprecConsole').
+  const { sdk } = useRemoteApp(props as unknown as FlowContext, 'siprecConsole');
   // Registration depends on the scope, and the scope arrives with the host
   // props — which are not necessarily populated on the first render.
   const scope = props.user?.scope;
 
   useEffect(() => {
-    if (!eventBus) {
-      return;
-    }
+    // registerRoute is async; surface a refusal rather than dropping it.
+    const route = (config: Parameters<typeof sdk.registerRoute>[0]) =>
+      sdk.registerRoute(config).catch(error =>
+        console.error(`[SIPREC Console] route ${config.id} not registered:`, error));
     const sectionPath = sectionPathFor(props);
     const ids = [ROUTE_ID, RECORDINGS_ROUTE_ID, CONSENT_ROUTE_ID];
 
     // The Apps console is always registered: Diagnostics for everyone, Access
     // for platform-wide roles.
-    eventBus.emit('route:register', {
+    route({
       id: ROUTE_ID,
-      appId: APP_ID,
       parentPath: APPS_PATH,
       path: APP_ID,
       label: 'SIPREC Console',
@@ -475,9 +482,8 @@ const App: React.FC<Partial<HorizonProps>> = (props) => {
     // Recordings and Consent as their own entries immediately after Call Logs,
     // in whichever section this scope actually renders. Registered in this
     // order because a same-anchor group is spliced in registration order.
-    eventBus.emit('route:register', {
+    route({
       id: RECORDINGS_ROUTE_ID,
-      appId: APP_ID,
       parentPath: sectionPath,
       path: 'recordings',
       label: 'Recordings',
@@ -485,9 +491,8 @@ const App: React.FC<Partial<HorizonProps>> = (props) => {
       placement: AFTER_CALL_LOGS,
       component: SectionRecordings,
     });
-    eventBus.emit('route:register', {
+    route({
       id: CONSENT_ROUTE_ID,
-      appId: APP_ID,
       parentPath: sectionPath,
       path: 'consent',
       label: 'Consent',
@@ -514,9 +519,8 @@ const App: React.FC<Partial<HorizonProps>> = (props) => {
     // recording gets no buttons on it — that is a server-side answer, not a
     // menu decision, and gating here as well would only hide the buttons from
     // people the platform would have answered.
-    eventBus.emit('dynamic-extension:register', {
+    sdk.registerDynamicExtension({
       id: CALL_LOG_PLAY_EXT_ID,
-      appId: APP_ID,
       zone: 'table-row-actions',
       routes: CALL_LOG_ROUTES,
       // Higher renders first: listening to the call is the common errand, and
@@ -524,9 +528,8 @@ const App: React.FC<Partial<HorizonProps>> = (props) => {
       priority: 20,
       component: CallLogPlayButton,
     });
-    eventBus.emit('dynamic-extension:register', {
+    sdk.registerDynamicExtension({
       id: CALL_LOG_VCON_EXT_ID,
-      appId: APP_ID,
       zone: 'table-row-actions',
       routes: CALL_LOG_ROUTES,
       priority: 10,
@@ -549,9 +552,8 @@ const App: React.FC<Partial<HorizonProps>> = (props) => {
     // the consent visibility predicate, so a row outside that scope gets no
     // button. Gating here as well would only hide it from people the platform
     // would have answered.
-    eventBus.emit('dynamic-extension:register', {
+    sdk.registerDynamicExtension({
       id: USER_CONSENT_EXT_ID,
-      appId: APP_ID,
       zone: 'table-row-actions',
       routes: USERS_ROUTES,
       priority: 10,
@@ -565,14 +567,12 @@ const App: React.FC<Partial<HorizonProps>> = (props) => {
       APP_VERSION, BUILD_DATE);
 
     return () => {
-      ids.forEach(id => eventBus.emit('route:unregister', id));
-      // The extension registry takes an object here, not a bare id, unlike
-      // route:unregister above.
+      ids.forEach(id => sdk.unregisterRoute(id));
       [CALL_LOG_PLAY_EXT_ID, CALL_LOG_VCON_EXT_ID, USER_CONSENT_EXT_ID].forEach(
-        id => eventBus.emit('dynamic-extension:unregister', { id }));
+        id => sdk.unregisterDynamicExtension(id));
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [eventBus, scope]);
+  }, [sdk, scope]);
 
   // Headless: the loader mounts this at the app root, so anything rendered
   // here would appear on every Horizon page.

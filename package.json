@@ -1,7 +1,7 @@
 {
   "name": "horizon-siprec-console",
   "private": true,
-  "version": "0.5.13",
+  "version": "0.6.0",
   "type": "module",
   "description": "SIPREC recording console as a federated Horizon app \u2014 identity stub",
   "scripts": {
@@ -11,6 +11,8 @@
     "harness": "vite"
   },
   "dependencies": {
+    "@netsapiens/flow-sdk": "^0.3.8",
+    "loglevel": "^1.9.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
