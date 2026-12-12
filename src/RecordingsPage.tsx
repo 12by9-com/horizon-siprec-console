@@ -52,7 +52,7 @@ const SPEAKER_COLORS = ['#2a78d6', '#C8862F', '#2e9e6b', '#9b59b6', '#d35454', '
 const TURN_GAP_SECONDS = 4;
 
 interface ConversationTurn {
-  key: number;
+  key: number | string;
   speaker: string;
   colour: number;
   start: number;
@@ -75,7 +75,10 @@ function conversationTurns(segments: TranscriptSegment[]): ConversationTurn[] | 
   const timed = segments.filter(s => s.is_transcript && (s.text ?? '').trim() !== ''
     && s.generated_by?.offset != null);
   if (timed.length === 0) return null;
-  timed.sort((a, b) => (a.generated_by!.offset! - b.generated_by!.offset!) || (a.index - b.index));
+  // Stable sort: utterances at the same offset keep the server's order, which
+  // is document order. (index is a string for -05 transcripts, so it is not
+  // subtracted.)
+  timed.sort((a, b) => a.generated_by!.offset! - b.generated_by!.offset!);
 
   const turns: ConversationTurn[] = [];
   const confidences: number[][] = [];

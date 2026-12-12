@@ -179,7 +179,10 @@ export interface GeneratedBy {
 }
 
 export interface TranscriptSegment {
-  index: number;
+  // The entry's position in the vCon's dialog array; for a transcript kept as a
+  // core -05 Analysis object, a string ("analysis.<a>.<n>") so it can never be
+  // taken for a dialog position. Use it as a key, not for arithmetic.
+  index: number | string;
   speaker?: string;
   start?: string | null;
   duration?: number | null;
